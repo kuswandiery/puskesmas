@@ -1,0 +1,396 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PETUGAS
+  DOKTER
+  PERAWAT
+  APOTEKER
+  LABORATORIUM
+  KEPALA_PUSKESMAS
+}
+
+enum UserStatus {
+  AKTIF
+  NONAKTIF
+}
+
+enum Gender {
+  LAKI_LAKI
+  PEREMPUAN
+}
+
+enum StatusPasien {
+  AKTIF
+  NONAKTIF
+}
+
+enum StatusAntrean {
+  MENUNGGU
+  DIPANGGIL
+  DIPERIKSA
+  SELESAI
+  BATAL
+}
+
+enum JenisPembayaran {
+  UMUM
+  BPJS
+  GRATIS
+}
+
+enum StatusResep {
+  MENUNGGU
+  DIPROSES
+  SELESAI
+  DIBATALKAN
+}
+
+enum StatusLab {
+  MENUNGGU
+  DIPROSES
+  SELESAI
+}
+
+enum PrioritasLab {
+  NORMAL
+  URGENT
+  CEPAT
+}
+
+enum StatusTenagaMedis {
+  AKTIF
+  NONAKTIF
+}
+
+enum StatusObat {
+  AKTIF
+  NONAKTIF
+}
+
+model User {
+  id           Int        @id @default(autoincrement())
+  username     String     @unique
+  email        String?    @unique
+  passwordHash String
+  nama         String
+  role         Role
+  status       UserStatus @default(AKTIF)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  tenagaMedis  TenagaMedis?
+  auditLogs    AuditLog[]
+  notifikasi   Notifikasi[]
+
+  @@index([role])
+}
+
+model Poli {
+  id          Int           @id @default(autoincrement())
+  nama        String
+  kode        String        @unique
+  deskripsi   String?
+  status      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  tenagaMedis TenagaMedis[]
+  kunjungan   Kunjungan[]
+}
+
+model TenagaMedis {
+  id         Int           @id @default(autoincrement())
+  userId     Int?          @unique
+  user       User?         @relation(fields: [userId], references: [id])
+  nama       String
+  nip        String?       @unique
+  jabatan    String?
+  profesi    String?
+  poliId     Int?
+  poli       Poli?         @relation(fields: [poliId], references: [id])
+  nomorSip   String?
+  status     StatusTenagaMedis @default(AKTIF)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  kunjunganDokter      Kunjungan[]       @relation("KunjunganDokter")
+  pemeriksaanPerawat   Pemeriksaan[]     @relation("PemeriksaanPerawat")
+  pemeriksaanDokter    Pemeriksaan[]     @relation("PemeriksaanDokter")
+  resep                Resep[]           @relation("ResepDokter")
+  laboratoriumDokter   Laboratorium[]    @relation("LaboratoriumDokter")
+  laboratoriumPetugas  HasilLab[]        @relation("HasilLabPetugas")
+}
+
+model Pasien {
+  id                 Int           @id @default(autoincrement())
+  noRm               String        @unique
+  nik                String        @unique
+  nama               String
+  tempatLahir        String?
+  tanggalLahir       DateTime?
+  gender             Gender
+  alamat             String?
+  telepon            String?
+  pekerjaan          String?
+  statusPerkawinan   String?
+  namaKepalaKeluarga String?
+  status             StatusPasien  @default(AKTIF)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  kunjungan          Kunjungan[]
+
+  @@index([nama])
+}
+
+model Kunjungan {
+  id              Int            @id @default(autoincrement())
+  pasienId        Int
+  pasien          Pasien         @relation(fields: [pasienId], references: [id])
+  poliId          Int
+  poli            Poli           @relation(fields: [poliId], references: [id])
+  dokterId        Int?
+  dokter          TenagaMedis?   @relation("KunjunganDokter", fields: [dokterId], references: [id])
+  jenisPembayaran JenisPembayaran @default(UMUM)
+  status          String         @default("AKTIF")
+  tanggal         DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  antrean         Antrean?
+  pemeriksaan     Pemeriksaan[]
+  diagnosis       DiagnosisKunjungan[]
+  tindakan        TindakanKunjungan[]
+  resep           Resep[]
+  laboratorium    Laboratorium[]
+
+  @@index([pasienId])
+  @@index([poliId])
+  @@index([dokterId])
+}
+
+model Antrean {
+  id             Int          @id @default(autoincrement())
+  kunjunganId    Int          @unique
+  kunjungan      Kunjungan    @relation(fields: [kunjunganId], references: [id])
+  nomor          Int
+  poliId         Int
+  status         StatusAntrean @default(MENUNGGU)
+  waktuPanggil   DateTime?
+  waktuMulai     DateTime?
+  waktuSelesai   DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([poliId, status])
+}
+
+model Pemeriksaan {
+  id               Int          @id @default(autoincrement())
+  kunjunganId      Int
+  kunjungan        Kunjungan    @relation(fields: [kunjunganId], references: [id])
+  perawatId        Int?
+  perawat          TenagaMedis? @relation("PemeriksaanPerawat", fields: [perawatId], references: [id])
+  dokterId         Int?
+  dokter           TenagaMedis? @relation("PemeriksaanDokter", fields: [dokterId], references: [id])
+  keluhan          String?
+  riwayatPenyakit  String?
+  pemeriksaanFisik String?
+  catatanDokter    String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  tandaVital       TandaVital?
+}
+
+model TandaVital {
+  id            Int         @id @default(autoincrement())
+  pemeriksaanId Int         @unique
+  pemeriksaan   Pemeriksaan @relation(fields: [pemeriksaanId], references: [id])
+  tekananDarah  String?
+  suhu          Float?
+  nadi          Int?
+  respirasi     Int?
+  beratBadan    Float?
+  tinggiBadan   Float?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Diagnosis {
+  id        Int                  @id @default(autoincrement())
+  kode      String               @unique
+  nama      String
+  tipe      String?              @default("PRIMER")
+  status    Boolean              @default(true)
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  kunjungan DiagnosisKunjungan[]
+}
+
+model DiagnosisKunjungan {
+  id           Int        @id @default(autoincrement())
+  kunjunganId  Int
+  kunjungan    Kunjungan  @relation(fields: [kunjunganId], references: [id])
+  diagnosisId  Int
+  diagnosis    Diagnosis  @relation(fields: [diagnosisId], references: [id])
+  utama        Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+
+  @@unique([kunjunganId, diagnosisId])
+}
+
+model Tindakan {
+  id        Int               @id @default(autoincrement())
+  kode      String            @unique
+  nama      String
+  tarif     Decimal?          @db.Decimal(12, 2)
+  status    Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  kunjungan TindakanKunjungan[]
+}
+
+model TindakanKunjungan {
+  id          Int       @id @default(autoincrement())
+  kunjunganId Int
+  kunjungan   Kunjungan @relation(fields: [kunjunganId], references: [id])
+  tindakanId  Int
+  tindakan    Tindakan  @relation(fields: [tindakanId], references: [id])
+  catatan     String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([kunjunganId, tindakanId])
+}
+
+model Obat {
+  id          Int        @id @default(autoincrement())
+  kode        String     @unique
+  nama        String
+  satuan      String?
+  stok        Int        @default(0)
+  stokMinimum Int        @default(0)
+  expiredAt   DateTime?
+  status      StatusObat @default(AKTIF)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  detailResep DetailResep[]
+  stokLogs    StokLog[]
+}
+
+model Resep {
+  id          Int          @id @default(autoincrement())
+  kunjunganId Int
+  kunjungan   Kunjungan    @relation(fields: [kunjunganId], references: [id])
+  dokterId    Int?
+  dokter      TenagaMedis? @relation("ResepDokter", fields: [dokterId], references: [id])
+  status      StatusResep  @default(MENUNGGU)
+  catatan     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  detail      DetailResep[]
+}
+
+model DetailResep {
+  id          Int     @id @default(autoincrement())
+  resepId     Int
+  resep       Resep   @relation(fields: [resepId], references: [id])
+  obatId      Int
+  obat        Obat    @relation(fields: [obatId], references: [id])
+  dosis       String?
+  jumlah      Int     @default(1)
+  frekuensi   String?
+  aturanPakai String?
+  catatan     String?
+
+  @@index([resepId])
+  @@index([obatId])
+}
+
+model StokLog {
+  id         Int      @id @default(autoincrement())
+  obatId     Int
+  obat       Obat     @relation(fields: [obatId], references: [id])
+  perubahan  Int
+  jenis      String
+  keterangan String?
+  userId     Int?
+  createdAt  DateTime @default(now())
+
+  @@index([obatId])
+}
+
+model Laboratorium {
+  id          Int        @id @default(autoincrement())
+  kunjunganId Int
+  kunjungan   Kunjungan  @relation(fields: [kunjunganId], references: [id])
+  dokterId    Int?
+  dokter      TenagaMedis? @relation("LaboratoriumDokter", fields: [dokterId], references: [id])
+  jenis       String
+  prioritas   PrioritasLab @default(NORMAL)
+  status      StatusLab  @default(MENUNGGU)
+  catatan     String?
+  petugasId   Int?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  hasil       HasilLab[]
+
+  @@index([status])
+}
+
+model HasilLab {
+  id             Int         @id @default(autoincrement())
+  laboratoriumId Int
+  laboratorium   Laboratorium @relation(fields: [laboratoriumId], references: [id])
+  pemeriksaan    String
+  hasil          String?
+  nilaiNormal    String?
+  satuan         String?
+  catatan        String?
+  petugasId      Int?
+  petugas        TenagaMedis? @relation("HasilLabPetugas", fields: [petugasId], references: [id])
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  user      User?    @relation(fields: [userId], references: [id])
+  aksi      String
+  entitas   String?
+  referensi String?
+  detail    String?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entitas, referensi])
+}
+
+model Pengaturan {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String?
+  grup      String?
+  deskripsi String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Notifikasi {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  judul     String
+  pesan     String?
+  tipe      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
